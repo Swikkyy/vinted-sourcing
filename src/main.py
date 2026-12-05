@@ -1,0 +1,97 @@
+import json
+import random
+import time
+import traceback
+
+from . import config as C
+from .extractor import ArgusEngine
+from .filters import check_condition, reject_reason
+from .notifier import send_deals, send_logs
+from .pricing import evaluate, sort_key
+from .vinted_client import VintedClient
+
+
+def load_seen() -> dict:
+    try:
+        data = json.loads(C.SEEN_PATH.read_text(encoding="utf-8"))
+    except (FileNotFoundError, ValueError):
+        return {}
+    if isinstance(data, list):
+        return {str(i): int(time.time()) for i in data}
+    return {str(k): int(v) for k, v in data.items()}
+
+
+def save_seen(seen: dict):
+    limit = time.time() - C.SEEN_TTL_DAYS * 86400
+    seen = {k: v for k, v in seen.items() if v >= limit}
+    C.SEEN_PATH.parent.mkdir(parents=True, exist_ok=True)
+    C.SEEN_PATH.write_text(json.dumps(seen, indent=0, sort_keys=True), encoding="utf-8")
+
+
+def run():
+    alerts: list = []
+    seen = load_seen()
+    engine = ArgusEngine(C.ARGUS_PATH)
+    client = VintedClient(C.VINTED_BASE, alerts)
+    client.warm_up()
+
+    candidates: dict = {}
+    scanned = 0
+    searches = engine.searches[:]
+    random.shuffle(searches)
+
+    for s in searches:
+        if client.consecutive_blocks >= C.MAX_CONSECUTIVE_BLOCKS:
+            alerts.append("⛔ Trop de blocages consécutifs : scan interrompu (réessai au prochain créneau).")
+            break
+        time.sleep(random.uniform(*C.PAUSE_RANGE))
+        data = client.search(s["q"])
+        if not data:
+            continue
+        for it in data.get("items", []):
+            scanned += 1
+            iid = str(it.get("id"))
+            if iid in seen or iid in candidates:
+                continue
+            ok, status_label = check_condition(it.get("status"))
+            if not ok:
+                continue
+            title = it.get("title", "")
+            if reject_reason(title, s["cat"]):
+                continue
+            match = engine.identify(s["cat"], title)
+            if not match:
+                continue
+            deal = evaluate(it, match, status_label)
+            if deal:
+                candidates[iid] = deal
+
+    # Vérification de la description (mots interdits) sur les meilleures trouvailles
+    deals = sorted(candidates.values(), key=sort_key)
+    kept = []
+    for n, d in enumerate(deals):
+        if n < C.MAX_DETAIL_FETCH:
+            time.sleep(random.uniform(1, 2.5))
+            desc = client.fetch_description(d.id)
+            if desc and reject_reason(desc, d.category):
+                continue
+        kept.append(d)
+
+    if kept and send_deals(kept):
+        now = int(time.time())
+        for d in kept:
+            seen[d.id] = now
+        save_seen(seen)
+    elif kept:
+        alerts.append("⚠️ Envoi Discord échoué ou désactivé : annonces non marquées comme vues.")
+
+    if alerts:
+        alerts.append(f"ℹ️ {scanned} annonces scannées, {len(kept)} bonnes affaires.")
+        send_logs(alerts)
+
+
+if __name__ == "__main__":
+    try:
+        run()
+    except Exception as e:  # ne jamais faire crasher le workflow
+        send_logs([f"💥 Erreur inattendue : {type(e).__name__}: {e}", traceback.format_exc()[-1200:]])
