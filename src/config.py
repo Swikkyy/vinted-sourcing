@@ -1,6 +1,3 @@
-
-Config
- · PY
 import os
 from pathlib import Path
  
