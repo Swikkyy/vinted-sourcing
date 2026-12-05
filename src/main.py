@@ -55,7 +55,7 @@ def run():
             continue
         items = extract_items(data)
         if C.DEBUG_SAMPLE and items and not sample_sent:
-            sample = {k: v for k, v in items[0].items() if k != "photo"}   # sans la photo (trop longue)
+            sample = {k: v for k, v in items[0].items() if k not in ("photo", "photos")}   # sans les photos (trop longues)
             alerts.append("🔬 Exemple brut (sans photo) : " + json.dumps(sample, ensure_ascii=False)[:1500])
             sample_sent = True
         for it in items:
