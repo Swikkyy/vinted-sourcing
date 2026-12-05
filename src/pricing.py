@@ -1,6 +1,13 @@
+import re
 from dataclasses import dataclass
 
 from . import config as C
+from .filters import item_title
+
+AMOUNT_RX = re.compile(r"(\d+(?:[.,]\d{1,2})?)\s?(€|\$|£)")
+SYMBOLS = {"€": "EUR", "$": "USD", "£": "GBP"}
+
+SKIPPED_CURRENCIES: set = set()   # devises rencontrées sans taux de change défini
 
 
 @dataclass
@@ -28,11 +35,36 @@ def to_float(v):
         return 0.0
 
 
+def _currency(v):
+    return v.get("currency_code") if isinstance(v, dict) else None
+
+
+def price_info(item: dict):
+    """Retourne (prix, total_avec_protection_ou_0, devise)."""
+    p, t = item.get("price"), item.get("total_item_price")
+    price, total = to_float(p), to_float(t)
+    cur = _currency(p) or _currency(t)
+    label = str((item.get("item_box") or {}).get("accessibility_label") or "")
+    amts = [(float(a.replace(",", ".")), SYMBOLS[s]) for a, s in AMOUNT_RX.findall(label)]
+    if not price and amts:
+        price = amts[0][0]
+    if not total and len(amts) > 1:
+        total = amts[1][0]
+    if not cur and amts:
+        cur = amts[0][1]
+    return price, total, (cur or "EUR")
+
+
 def evaluate(item: dict, match, status_label: str):
-    price = to_float(item.get("price"))
+    price, total_item, cur = price_info(item)
     if price <= 0:
         return None
-    total_item = to_float(item.get("total_item_price"))  # inclut la protection acheteur
+    if cur != "EUR":
+        rate = C.FX_TO_EUR.get(cur, 0)
+        if not rate:
+            SKIPPED_CURRENCIES.add(cur)
+            return None
+        price, total_item = price * rate, total_item * rate
     base = max(total_item, price) if total_item else price + C.BUYER_FEE_FIXED + C.BUYER_FEE_PCT * price
     total = base + C.SHIPPING_ESTIMATE
     saving = match.ref_price - total
@@ -43,7 +75,7 @@ def evaluate(item: dict, match, status_label: str):
     url = item.get("url") or f"{C.VINTED_BASE}/items/{iid}"
     if url.startswith("/"):
         url = C.VINTED_BASE + url
-    return Deal(iid, match.category, match.model, item.get("title", "").strip(), url,
+    return Deal(iid, match.category, match.model, item_title(item), url,
                 status_label, price, total, match.ref_price, saving, pct,
                 pct > C.SUSPECT_DISCOUNT)
 
