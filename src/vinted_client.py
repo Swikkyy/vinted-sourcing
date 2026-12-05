@@ -21,8 +21,12 @@ USER_AGENTS = [
 ]
 IMPERSONATE = ["chrome120", "chrome124"]
 
-# Ordre d'essai : nouvelle route, puis ancienne (retirée par Vinted, gardée en secours)
-CATALOG_PATHS = ["/svc-catalogue/items", "/api/v2/catalog/items"]
+CATALOG_PATH = "/svc-catalogue/items"   # servi par le host api.<domaine>
+
+
+def api_base(base: str) -> str:
+    """https://www.vinted.fr -> https://api.vinted.fr"""
+    return re.sub(r"^(https?://)(www\.)?", r"\1api.", base)
 
 
 def extract_items(data) -> list:
@@ -45,10 +49,13 @@ def extract_items(data) -> list:
 class VintedClient:
     def __init__(self, base: str, alerts: list):
         self.base = base
+        self.api = api_base(base)
         self.alerts = alerts
         self.consecutive_blocks = 0
-        self.path_idx = 0
         self.dead = False
+        self.minimal_params = False      # passe à True si le serveur répond 400 aux filtres
+        self.anon_id = None
+        self.csrf = None
         self.session = None
         self._new_session()
 
@@ -65,8 +72,11 @@ class VintedClient:
             "Accept": "application/json, text/plain, */*",
             "Accept-Language": "fr-FR,fr;q=0.9,en;q=0.7",
         })
+        self.anon_id = None
+        self.csrf = None
 
     def warm_up(self) -> bool:
+        """Page d'accueil (host www) : cookie access_token_web + en-tête X-Anon-Id."""
         try:
             r = self.session.get(self.base + "/", timeout=25)
         except Exception as e:
@@ -75,7 +85,29 @@ class VintedClient:
         if r.status_code in (403, 429):
             self.alerts.append(f"🚫 Init session Vinted bloquée (HTTP {r.status_code})")
             return False
+        h = {k.lower(): v for k, v in r.headers.items()}
+        self.anon_id = h.get("x-anon-id")
+        self.csrf = h.get("x-csrf-token")
+        if not self._token():
+            self.alerts.append("⚠️ Cookie access_token_web introuvable après l'init de session.")
         return r.status_code < 400
+
+    def _token(self):
+        try:
+            return self.session.cookies.get("access_token_web")
+        except Exception:
+            return None
+
+    def _api_headers(self) -> dict:
+        h = {"Referer": self.base + "/", "Origin": self.base}
+        tok = self._token()
+        if tok:
+            h["Cookie"] = f"access_token_web={tok}"      # le cookie est posé sur www : on l'envoie à api.
+        if self.anon_id:
+            h["X-Anon-Id"] = self.anon_id
+        if self.csrf:
+            h["X-Csrf-Token"] = self.csrf
+        return h
 
     def _renew(self):
         self._new_session()
@@ -87,7 +119,7 @@ class VintedClient:
         code = None
         for attempt in range(1, max_attempts + 1):
             try:
-                r = self.session.get(url, timeout=25, headers={"Referer": self.base + "/catalog"})
+                r = self.session.get(url, timeout=25, headers=self._api_headers())
             except Exception as e:
                 self.alerts.append(f"🌐 {label} : erreur réseau ({type(e).__name__})")
                 time.sleep(random.uniform(3, 7))
@@ -100,8 +132,8 @@ class VintedClient:
                 except ValueError:
                     self.alerts.append(f"⚠️ {label} : réponse non JSON")
                     return None, 200
-            if code == 404:
-                return None, 404                 # géré par search() (changement de route)
+            if code in (400, 404):
+                return None, code                # géré par search()
             if code == 401:
                 self._renew()
                 continue
@@ -118,20 +150,26 @@ class VintedClient:
         return None, code
 
     def search(self, query: str):
-        params = [("search_text", query), ("order", "newest_first"),
-                  ("per_page", C.PER_PAGE), ("page", 1)]
-        params += [("status_ids[]", s) for s in C.STATUS_IDS]
-        qs = urlencode(params)
-        while self.path_idx < len(CATALOG_PATHS):
-            path = CATALOG_PATHS[self.path_idx]
-            data, code = self._get_json(f"{self.base}{path}?{qs}", f"recherche « {query} »")
-            if code == 404:
-                self.path_idx += 1               # on passe à la route suivante
+        full = [("search_text", query), ("order", "newest_first"),
+                ("per_page", C.PER_PAGE), ("page", 1)]
+        full += [("status_ids[]", s) for s in C.STATUS_IDS]
+        minimal = [("search_text", query), ("order", "newest_first")]
+        attempts = [minimal] if self.minimal_params else [full, minimal]
+        label = f"recherche « {query} »"
+        for params in attempts:
+            url = f"{self.api}{CATALOG_PATH}?{urlencode(params)}"
+            data, code = self._get_json(url, label)
+            if code == 400 and params is full:
+                self.minimal_params = True
+                self.alerts.append("ℹ️ HTTP 400 avec les filtres complets : passage aux paramètres minimaux "
+                                   "(l'état est alors vérifié côté code uniquement).")
                 continue
+            if code == 404:
+                if not self.dead:
+                    self.dead = True
+                    self.alerts.append(f"❌ 404 sur {self.api}{CATALOG_PATH} : Vinted a encore changé son API.")
+                return None
             return data
-        if not self.dead:
-            self.dead = True
-            self.alerts.append("❌ Plus aucune route catalogue ne répond (404) : Vinted a encore changé son API.")
         return None
 
     def fetch_description(self, item_id: str):
