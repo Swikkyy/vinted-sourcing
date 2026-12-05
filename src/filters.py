@@ -37,6 +37,9 @@ GOOD_STATES = {
     "bon etat": "Bon état",
 }
 
+STATUS_BY_ID = {6: "Neuf avec étiquette", 1: "Neuf sans étiquette", 2: "Très bon état",
+                3: "Bon état", 4: "Satisfaisant"}
+
 
 def reject_reason(text: str, category: str):
     t = normalize(text)
@@ -49,14 +52,30 @@ def reject_reason(text: str, category: str):
     return None
 
 
-def check_condition(raw_status):
+def raw_status(item: dict):
+    """Cherche l'état de l'annonce sous plusieurs noms de champs possibles."""
+    for k in ("status", "condition", "item_condition"):
+        v = item.get(k)
+        if isinstance(v, dict):
+            v = v.get("title") or v.get("name")
+        if v:
+            return str(v)
+    for k in ("status_id", "condition_id"):
+        try:
+            return STATUS_BY_ID.get(int(item.get(k)))
+        except (TypeError, ValueError):
+            pass
+    return None
+
+
+def check_condition(raw):
     """Retourne (accepté, libellé). 'Satisfaisant' est rejeté strictement."""
-    s = normalize(raw_status or "")
+    s = normalize(raw or "")
     if not s:
-        return True, "État non précisé (filtre API)"
+        return True, "⚠️ état non confirmé"
     if "satisfaisant" in s:
-        return False, raw_status
+        return False, raw
     for key, label in GOOD_STATES.items():   # ordre : "tres bon etat" avant "bon etat"
         if key in s:
             return True, label
-    return True, str(raw_status)
+    return True, str(raw)
