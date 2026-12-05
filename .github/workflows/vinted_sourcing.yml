@@ -1,1 +1,53 @@
+name: Vinted Sourcing
+
+on:
+  schedule:
+    - cron: "0 */3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: vinted-sourcing
+  cancel-in-progress: false
+
+jobs:
+  sourcing:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Installer les dépendances
+        run: pip install -r requirements.txt
+
+      - name: Lancer le sourcing
+        env:
+          DISCORD_WEBHOOK_VINTED: ${{ secrets.DISCORD_WEBHOOK_VINTED }}
+          DISCORD_WEBHOOK_LOGS_VINTED: ${{ secrets.DISCORD_WEBHOOK_LOGS_VINTED }}
+          MIN_DISCOUNT_PCT: "18"
+          MIN_SAVING_EUR: "5"
+          SHIPPING_ESTIMATE_EUR: "3.50"
+          SORT_BY: "eur"
+          DEBUG_SAMPLE: "1"
+        run: python -m src.main
+
+      - name: Commit des annonces déjà envoyées
+        run: |
+          git config user.name "vinted-bot"
+          git config user.email "vinted-bot@users.noreply.github.com"
+          git add data/vinted_seen.json
+          if git diff --cached --quiet; then
+            echo "Aucun changement"
+          else
+            git commit -m "chore: maj vinted_seen [skip ci]"
+            git pull --rebase
+            git push
+          fi
 
