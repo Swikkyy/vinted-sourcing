@@ -150,10 +150,10 @@ class VintedClient:
         return None, code
 
     def search(self, query: str):
-        full = [("search_text", query), ("order", "newest_first"),
+        full = [("search_text", query), ("currency", "EUR"), ("order", "newest_first"),
                 ("per_page", C.PER_PAGE), ("page", 1)]
         full += [("status_ids[]", s) for s in C.STATUS_IDS]
-        minimal = [("search_text", query), ("order", "newest_first")]
+        minimal = [("search_text", query), ("currency", "EUR"), ("order", "newest_first")]
         attempts = [minimal] if self.minimal_params else [full, minimal]
         label = f"recherche « {query} »"
         for params in attempts:
