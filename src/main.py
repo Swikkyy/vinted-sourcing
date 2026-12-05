@@ -5,10 +5,10 @@ import traceback
 
 from . import config as C
 from .extractor import ArgusEngine
-from .filters import check_condition, reject_reason
+from .filters import check_condition, raw_status, reject_reason
 from .notifier import send_deals, send_logs
 from .pricing import evaluate, sort_key
-from .vinted_client import VintedClient
+from .vinted_client import VintedClient, extract_items
 
 
 def load_seen() -> dict:
@@ -37,10 +37,13 @@ def run():
 
     candidates: dict = {}
     scanned = 0
+    sample_sent = False
     searches = engine.searches[:]
     random.shuffle(searches)
 
     for s in searches:
+        if client.dead:
+            break
         if client.consecutive_blocks >= C.MAX_CONSECUTIVE_BLOCKS:
             alerts.append("⛔ Trop de blocages consécutifs : scan interrompu (réessai au prochain créneau).")
             break
@@ -48,12 +51,16 @@ def run():
         data = client.search(s["q"])
         if not data:
             continue
-        for it in data.get("items", []):
+        items = extract_items(data)
+        if C.DEBUG_SAMPLE and items and not sample_sent:
+            alerts.append("🔬 Exemple brut : " + json.dumps(items[0], ensure_ascii=False)[:1200])
+            sample_sent = True
+        for it in items:
             scanned += 1
             iid = str(it.get("id"))
             if iid in seen or iid in candidates:
                 continue
-            ok, status_label = check_condition(it.get("status"))
+            ok, status_label = check_condition(raw_status(it))
             if not ok:
                 continue
             title = it.get("title", "")
