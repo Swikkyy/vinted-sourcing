@@ -4,8 +4,9 @@ import time
 import traceback
 
 from . import config as C
+from . import pricing
 from .extractor import ArgusEngine
-from .filters import check_condition, raw_status, reject_reason
+from .filters import check_condition, item_title, raw_status, reject_reason
 from .notifier import send_deals, send_logs
 from .pricing import evaluate, sort_key
 from .vinted_client import VintedClient, extract_items
@@ -37,6 +38,7 @@ def run():
 
     candidates: dict = {}
     scanned = 0
+    identified = 0
     sample_sent = False
     searches = engine.searches[:]
     random.shuffle(searches)
@@ -53,7 +55,8 @@ def run():
             continue
         items = extract_items(data)
         if C.DEBUG_SAMPLE and items and not sample_sent:
-            alerts.append("🔬 Exemple brut : " + json.dumps(items[0], ensure_ascii=False)[:1200])
+            sample = {k: v for k, v in items[0].items() if k != "photo"}   # sans la photo (trop longue)
+            alerts.append("🔬 Exemple brut (sans photo) : " + json.dumps(sample, ensure_ascii=False)[:1500])
             sample_sent = True
         for it in items:
             scanned += 1
@@ -63,15 +66,20 @@ def run():
             ok, status_label = check_condition(raw_status(it))
             if not ok:
                 continue
-            title = it.get("title", "")
+            title = item_title(it)
             if reject_reason(title, s["cat"]):
                 continue
             match = engine.identify(s["cat"], title)
             if not match:
                 continue
+            identified += 1
             deal = evaluate(it, match, status_label)
             if deal:
                 candidates[iid] = deal
+
+    if pricing.SKIPPED_CURRENCIES:
+        alerts.append("💱 Prix reçus en " + ", ".join(sorted(pricing.SKIPPED_CURRENCIES)) +
+                      " : annonces ignorées (définis USD_TO_EUR / GBP_TO_EUR dans le workflow pour les convertir).")
 
     # Vérification de la description (mots interdits) sur les meilleures trouvailles
     deals = sorted(candidates.values(), key=sort_key)
@@ -93,7 +101,7 @@ def run():
         alerts.append("⚠️ Envoi Discord échoué ou désactivé : annonces non marquées comme vues.")
 
     if alerts:
-        alerts.append(f"ℹ️ {scanned} annonces scannées, {len(kept)} bonnes affaires.")
+        alerts.append(f"ℹ️ {scanned} annonces scannées, {identified} modèles identifiés, {len(kept)} bonnes affaires.")
         send_logs(alerts)
 
 
