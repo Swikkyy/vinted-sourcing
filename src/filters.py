@@ -52,8 +52,20 @@ def reject_reason(text: str, category: str):
     return None
 
 
+def _label(item: dict) -> str:
+    return str((item.get("item_box") or {}).get("accessibility_label") or "")
+
+
+def item_title(item: dict) -> str:
+    """Titre de l'annonce (champ title, sinon début du libellé d'accessibilité)."""
+    t = item.get("title")
+    if t:
+        return str(t).strip()
+    return re.split(r",\s*marque\s*:", _label(item))[0].strip()
+
+
 def raw_status(item: dict):
-    """Cherche l'état de l'annonce sous plusieurs noms de champs possibles."""
+    """Cherche l'état de l'annonce : champs directs, libellé 'état: ...', puis item_box."""
     for k in ("status", "condition", "item_condition"):
         v = item.get(k)
         if isinstance(v, dict):
@@ -65,7 +77,11 @@ def raw_status(item: dict):
             return STATUS_BY_ID.get(int(item.get(k)))
         except (TypeError, ValueError):
             pass
-    return None
+    m = re.search(r"[ée]tat\s*:\s*([^,]+)", _label(item), re.I)
+    if m:
+        return m.group(1).strip()
+    second = (item.get("item_box") or {}).get("second_line")
+    return str(second) if second else None
 
 
 def check_condition(raw):
