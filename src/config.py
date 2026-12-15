@@ -35,3 +35,11 @@ MAX_CONSECUTIVE_BLOCKS = 6
 MAX_DETAIL_FETCH = 25
 SEEN_TTL_DAYS = 90
 EMBED_CHUNK = 3800
+
+# Mode proxy français gratuit (USE_PROXY=1 pour l'activer)
+USE_PROXY = os.getenv("USE_PROXY", "0") == "1"
+PROXY_BATCH = int(os.getenv("PROXY_BATCH", "12"))               # proxys testés en parallèle
+PROXY_TIMEOUT = float(os.getenv("PROXY_TIMEOUT", "8"))          # secondes par requête de test
+PROXY_BATCH_TIMEOUT = float(os.getenv("PROXY_BATCH_TIMEOUT", "25"))
+MAX_PROXY_TESTS = int(os.getenv("MAX_PROXY_TESTS", "40"))       # total de proxys testés par exécution
+PROXY_TIME_BUDGET = float(os.getenv("PROXY_TIME_BUDGET", "240"))  # secondes max de recherche de proxys
