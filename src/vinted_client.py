@@ -47,10 +47,12 @@ def extract_items(data) -> list:
 
 
 class VintedClient:
-    def __init__(self, base: str, alerts: list):
+    def __init__(self, base: str, alerts: list, pool=None):
         self.base = base
         self.api = api_base(base)
         self.alerts = alerts
+        self.pool = pool                 # ProxyPool ou None (connexion directe)
+        self.proxy = None
         self.consecutive_blocks = 0
         self.dead = False
         self.last_body = ""
@@ -58,7 +60,25 @@ class VintedClient:
         self.anon_id = None
         self.csrf = None
         self.session = None
-        self._new_session()
+        if not pool:
+            self._new_session()
+
+    # ------------------------------------------------------------ session
+    def start(self) -> bool:
+        """Prépare la session. Avec un pool : cherche un proxy français valide."""
+        if self.pool:
+            return self._adopt_next()
+        self.warm_up()
+        return True
+
+    def _adopt_next(self) -> bool:
+        res = self.pool.next_valid()
+        if not res:
+            self.dead = True
+            return False
+        self.proxy, self.session, self.anon_id, self.csrf = res
+        self.consecutive_blocks = 0
+        return True
 
     def _new_session(self):
         if HAS_CFFI:
@@ -110,18 +130,29 @@ class VintedClient:
             h["X-Csrf-Token"] = self.csrf
         return h
 
-    def _renew(self):
+    def _renew(self) -> bool:
+        """Nouvelle session : autre proxy (mode proxy) ou nouveaux cookies (mode direct)."""
+        if self.pool:
+            return self._adopt_next()
         self._new_session()
         time.sleep(random.uniform(2, 4))
         self.warm_up()
+        return True
 
-    def _get_json(self, url: str, label: str, max_attempts: int = 2):
+    # ------------------------------------------------------------ requêtes
+    def _get_json(self, url: str, label: str, max_attempts: int = 3):
         """Retourne (json_ou_None, dernier_code_http)."""
         code = None
         for attempt in range(1, max_attempts + 1):
+            if self.dead:
+                return None, code
             try:
                 r = self.session.get(url, timeout=25, headers=self._api_headers())
             except Exception as e:
+                if self.pool:                      # proxy tombé : on passe au suivant
+                    if self._renew():
+                        continue
+                    return None, code
                 self.alerts.append(f"🌐 {label} : erreur réseau ({type(e).__name__})")
                 time.sleep(random.uniform(3, 7))
                 continue
@@ -137,10 +168,15 @@ class VintedClient:
                 self.last_body = (r.text or "")[:200].replace("\n", " ")
                 return None, code                # géré par search()
             if code == 401:
-                self._renew()
+                if not self._renew():
+                    return None, code
                 continue
             if code in (403, 429):
                 self.consecutive_blocks += 1
+                if self.pool:                      # proxy grillé : suivant immédiatement
+                    if self._renew():
+                        continue
+                    return None, code
                 self.alerts.append(f"🚫 HTTP {code} sur {label} (tentative {attempt}/{max_attempts})")
                 if attempt < max_attempts:
                     time.sleep(random.uniform(20, 45))
@@ -178,6 +214,8 @@ class VintedClient:
 
     def fetch_description(self, item_id: str):
         """Best effort : lit la balise og:description de la page publique."""
+        if self.dead:
+            return None
         try:
             r = self.session.get(f"{self.base}/items/{item_id}", timeout=20,
                                  headers={"Accept": "text/html,application/xhtml+xml"})
