@@ -35,7 +35,6 @@ jobs:
           MIN_SAVING_EUR: "5"
           SHIPPING_ESTIMATE_EUR: "3.50"
           SORT_BY: "eur"
-          USE_PROXY: "1"
           USD_TO_EUR: "0.92"
           DEBUG_SAMPLE: "1"
         run: python -m src.main
