@@ -40,6 +40,7 @@ def run():
     scanned = 0
     identified = 0
     sample_sent = False
+    per_query: list = []
     searches = engine.searches[:]
     random.shuffle(searches)
 
@@ -52,11 +53,13 @@ def run():
         time.sleep(random.uniform(*C.PAUSE_RANGE))
         data = client.search(s["q"])
         if not data:
+            per_query.append(f"{s['q'][:20]}=ÉCHEC")
             continue
         items = extract_items(data)
+        per_query.append(f"{s['q'][:20]}={len(items)}")
         if C.DEBUG_SAMPLE and items and not sample_sent:
-            sample = {k: v for k, v in items[0].items() if k not in ("photo", "photos")}   # sans les photos (trop longues)
-            alerts.append("🔬 Exemple brut (sans photo) : " + json.dumps(sample, ensure_ascii=False)[:1500])
+            sample = {k: v for k, v in items[0].items() if k not in ("photo", "photos", "item_box")}
+            alerts.append("🔬 Exemple : " + json.dumps(sample, ensure_ascii=False)[:400])
             sample_sent = True
         for it in items:
             scanned += 1
@@ -100,6 +103,8 @@ def run():
     elif kept:
         alerts.append("⚠️ Envoi Discord échoué ou désactivé : annonces non marquées comme vues.")
 
+    if C.DEBUG_SAMPLE:
+        alerts.append("📊 Par requête : " + " | ".join(per_query))
     if alerts:
         alerts.append(f"ℹ️ {scanned} annonces scannées, {identified} modèles identifiés, {len(kept)} bonnes affaires.")
         send_logs(alerts)
