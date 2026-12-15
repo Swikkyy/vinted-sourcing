@@ -23,7 +23,9 @@ NEGATIVE_RX = re.compile("|".join([
 
 # PC complets / portables (bruit)
 SYSTEM_RX = re.compile(
-    r"\b(pc (gamer|gaming|fixe|portable|complet|bureau)|ordinateur|laptop|macbook|imac|"
+    r"^(pc|tour|desktop)\b|"
+    r"\b((?<!pour )(?<!pour un )(?<!pour le )(?<!compatible )pc (gamer|gaming|fixe|portable|complet|bureau)|"
+    r"ordinateur|laptop|macbook|imac|"
     r"tour (gamer|complete|pc)|unite centrale|setup complet|config(uration)? (complete|gamer))\b"
 )
 
