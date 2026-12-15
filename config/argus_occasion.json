@@ -15,11 +15,19 @@
     },
     {
       "cat": "RAM",
-      "q": "barrette ram 16go"
+      "q": "ram 16go"
     },
     {
       "cat": "RAM",
-      "q": "kit ram 32go"
+      "q": "ram 32go"
+    },
+    {
+      "cat": "RAM",
+      "q": "ddr4 32go"
+    },
+    {
+      "cat": "RAM",
+      "q": "ddr5 32go"
     },
     {
       "cat": "CPU",
@@ -59,11 +67,23 @@
     },
     {
       "cat": "GPU",
+      "q": "gtx 1070"
+    },
+    {
+      "cat": "GPU",
       "q": "gtx 1660"
     },
     {
       "cat": "GPU",
       "q": "rtx 2060"
+    },
+    {
+      "cat": "GPU",
+      "q": "rtx 2070"
+    },
+    {
+      "cat": "GPU",
+      "q": "rtx 3050"
     },
     {
       "cat": "GPU",
@@ -98,40 +118,52 @@
       "q": "rx 6700"
     },
     {
-      "cat": "Carte mère",
-      "q": "carte mere b450"
+      "cat": "GPU",
+      "q": "rx 6800"
     },
     {
       "cat": "Carte mère",
-      "q": "carte mere b550"
+      "q": "b450"
     },
     {
       "cat": "Carte mère",
-      "q": "carte mere b650"
+      "q": "b550"
     },
     {
       "cat": "Carte mère",
-      "q": "carte mere b660"
+      "q": "b650"
     },
     {
       "cat": "Carte mère",
-      "q": "carte mere b760"
+      "q": "b660"
     },
     {
       "cat": "Carte mère",
-      "q": "carte mere z690"
+      "q": "b760"
+    },
+    {
+      "cat": "Carte mère",
+      "q": "z690"
     },
     {
       "cat": "Alimentation",
-      "q": "alimentation bronze"
+      "q": "alimentation 650w"
     },
     {
       "cat": "Alimentation",
-      "q": "alimentation gold"
+      "q": "alimentation 750w"
     },
     {
       "cat": "Alimentation",
-      "q": "alimentation platinum"
+      "q": "alimentation 850w"
+    },
+    {
+      "cat": "Alimentation",
+      "q": "alimentation modulaire"
+    },
+    {
+      "cat": "Alimentation",
+      "q": "corsair rm"
     },
     {
       "cat": "Stockage",
@@ -139,23 +171,31 @@
     },
     {
       "cat": "Stockage",
-      "q": "ssd 1to"
-    },
-    {
-      "cat": "Stockage",
       "q": "ssd sata"
     },
     {
-      "cat": "Refroidissement",
-      "q": "ventirad"
+      "cat": "Stockage",
+      "q": "nvme 1to"
     },
     {
       "cat": "Refroidissement",
-      "q": "watercooling 240"
+      "q": "watercooling"
     },
     {
       "cat": "Refroidissement",
-      "q": "watercooling 360"
+      "q": "aio 240"
+    },
+    {
+      "cat": "Refroidissement",
+      "q": "aio 360"
+    },
+    {
+      "cat": "Refroidissement",
+      "q": "noctua nh"
+    },
+    {
+      "cat": "Refroidissement",
+      "q": "ventirad noctua"
     }
   ],
   "categories": {
