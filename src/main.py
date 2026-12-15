@@ -9,8 +9,7 @@ from .extractor import ArgusEngine
 from .filters import check_condition, item_title, raw_status, reject_reason
 from .notifier import send_deals, send_logs
 from .pricing import evaluate, sort_key
-from .proxy_pool import ProxyPool
-from .vinted_client import VintedClient, api_base, extract_items
+from .vinted_client import VintedClient, extract_items
 
 
 def load_seen() -> dict:
@@ -34,13 +33,8 @@ def run():
     alerts: list = []
     seen = load_seen()
     engine = ArgusEngine(C.ARGUS_PATH)
-    pool = ProxyPool(C.VINTED_BASE, api_base(C.VINTED_BASE), alerts) if C.USE_PROXY else None
-    client = VintedClient(C.VINTED_BASE, alerts, pool)
-    if not client.start():
-        # Aucun proxy français valide : on ne scanne PAS en direct (on verrait le catalogue américain)
-        alerts.append(f"ℹ️ Aucun proxy français valide ce créneau ({pool.tested} testés) : scan ignoré.")
-        send_logs(alerts)
-        return
+    client = VintedClient(C.VINTED_BASE, alerts)
+    client.warm_up()
 
     candidates: dict = {}
     scanned = 0
@@ -114,12 +108,8 @@ def run():
     elif kept:
         alerts.append("⚠️ Envoi Discord échoué ou désactivé : annonces non marquées comme vues.")
 
-    if pool and client.dead:
-        alerts.append("⛔ Plus aucun proxy valide en cours de scan : arrêt propre.")
     if C.DEBUG_SAMPLE:
         alerts.append("📊 Par requête : " + " | ".join(per_query))
-    if pool:
-        alerts.append(f"🌐 Proxys testés : {pool.tested}, utilisés : {pool.rotations}")
     if alerts:
         alerts.append(f"ℹ️ {scanned} annonces scannées, {identified} modèles identifiés, {len(kept)} bonnes affaires.")
         send_logs(alerts)
