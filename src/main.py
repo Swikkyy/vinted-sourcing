@@ -40,6 +40,7 @@ def run():
     scanned = 0
     identified = 0
     sample_sent = False
+    empty_logged = False
     per_query: list = []
     searches = engine.searches[:]
     random.shuffle(searches)
@@ -57,6 +58,10 @@ def run():
             continue
         items = extract_items(data)
         per_query.append(f"{s['q'][:20]}={len(items)}")
+        if not items and not empty_logged:
+            alerts.append(f"⚠️ Réponse sans annonce pour « {s['q']} » : "
+                          + json.dumps(data, ensure_ascii=False)[:500])
+            empty_logged = True
         if C.DEBUG_SAMPLE and items and not sample_sent:
             sample = {k: v for k, v in items[0].items() if k not in ("photo", "photos", "item_box")}
             alerts.append("🔬 Exemple : " + json.dumps(sample, ensure_ascii=False)[:400])
