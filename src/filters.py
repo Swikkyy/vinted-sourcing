@@ -25,7 +25,7 @@ NEGATIVE_RX = re.compile("|".join([
 SYSTEM_RX = re.compile(
     r"^(pc|tour|desktop)\b|"
     r"\b((?<!pour )(?<!pour un )(?<!pour le )(?<!compatible )pc (gamer|gaming|fixe|portable|complet|bureau)|"
-    r"ordinateur|laptop|macbook|imac|"
+    r"ordinateur|laptop|notebook|macbook|imac|thinkpad|ideapad|zenbook|vivobook|inspiron|latitude|surface|omen|legion|"
     r"tour (gamer|complete|pc)|unite centrale|setup complet|config(uration)? (complete|gamer))\b"
 )
 
