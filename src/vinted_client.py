@@ -53,6 +53,7 @@ class VintedClient:
         self.alerts = alerts
         self.consecutive_blocks = 0
         self.dead = False
+        self.last_body = ""
         self.minimal_params = False      # passe à True si le serveur répond 400 aux filtres
         self.anon_id = None
         self.csrf = None
@@ -133,6 +134,7 @@ class VintedClient:
                     self.alerts.append(f"⚠️ {label} : réponse non JSON")
                     return None, 200
             if code in (400, 404):
+                self.last_body = (r.text or "")[:200].replace("\n", " ")
                 return None, code                # géré par search()
             if code == 401:
                 self._renew()
@@ -169,6 +171,8 @@ class VintedClient:
                     self.dead = True
                     self.alerts.append(f"❌ 404 sur {self.api}{CATALOG_PATH} : Vinted a encore changé son API.")
                 return None
+            if code == 400:
+                self.alerts.append(f"⚠️ {label} : HTTP 400 {self.last_body}")
             return data
         return None
 
